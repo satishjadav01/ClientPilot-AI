@@ -135,6 +135,20 @@ export interface SearchKeywordDTO {
   createdAt: string;
 }
 
+export type TechnologyConfidence = 'HIGH' | 'MEDIUM' | 'LOW';
+
+export interface DetectedTechnologyDTO {
+  id?: string;
+  name: string;
+  category: string;
+  source: string;
+  confidence: TechnologyConfidence | string;
+  confidenceScore: number;
+  indicatorOnly: boolean;
+  note?: string | null;
+  detectedAt: string;
+}
+
 export interface CompanyDetailDTO extends CompanyListItem {
   subIndustry?: string | null;
   leads: Array<{
@@ -182,6 +196,7 @@ export interface CompanyDetailDTO extends CompanyListItem {
     scoredByModel?: string | null;
     scoredAt: string;
   }>;
+  technologies?: DetectedTechnologyDTO[];
 }
 
 export type EmailType = 'GENERAL' | 'SALES' | 'SUPPORT' | 'BUSINESS' | 'PROFESSIONAL';

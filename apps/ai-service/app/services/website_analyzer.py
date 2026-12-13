@@ -16,6 +16,12 @@ from app.services.safe_browsing import (
     is_download_or_binary_url,
     validate_public_url,
 )
+from app.services.tech_detector import (
+    DetectedTechnology,
+    detect_technologies_from_signals,
+    fetch_builtwith_technologies,
+    generate_tech_opportunities,
+)
 
 
 class DetectedIssue(BaseModel):
@@ -40,6 +46,7 @@ class WebsiteAnalysisResult(BaseModel):
     mobile_friendly: bool = False
     load_time_ms: int = 0
     tech_stack: list[str] = Field(default_factory=list)
+    detected_technologies: list[DetectedTechnology] = Field(default_factory=list)
     seo_score: int = 0
     findings: dict[str, Any] = Field(default_factory=dict)
     issues: list[DetectedIssue] = Field(default_factory=list)
@@ -102,7 +109,12 @@ def evaluate_dom_snapshot(
     ssl_valid = final_url.lower().startswith("https://")
     reachable = http_status is not None and 200 <= http_status < 400
     lower_html = html[:MAX_PAGE_SIZE_BYTES].lower()
-    tech_stack = detect_tech_stack(html[:MAX_PAGE_SIZE_BYTES], headers)
+    detected_technologies = detect_technologies_from_signals(
+        html=html[:MAX_PAGE_SIZE_BYTES],
+        headers=headers,
+        url=final_url,
+    )
+    tech_stack = [t.name for t in detected_technologies]
 
     # 1. Availability & 2. Page Loading
     availability = {
@@ -390,6 +402,16 @@ def evaluate_dom_snapshot(
             )
         )
 
+    for tech_opp in generate_tech_opportunities(detected_technologies):
+        opportunities.append(
+            DevelopmentOpportunity(
+                category=tech_opp.category,
+                title=tech_opp.title,
+                impact=tech_opp.impact,
+                recommendation=tech_opp.recommendation,
+            )
+        )
+
     findings = {
         "availability": availability,
         "loadingBehavior": loading_behavior,
@@ -412,6 +434,7 @@ def evaluate_dom_snapshot(
         mobile_friendly=mobile_friendly,
         load_time_ms=load_time_ms,
         tech_stack=tech_stack,
+        detected_technologies=detected_technologies,
         seo_score=min(seo_score, 100),
         findings=findings,
         issues=issues,
@@ -611,7 +634,7 @@ async def analyze_website_with_playwright(
                             + base64.b64encode(raw_shot).decode("ascii")
                         )
 
-                return evaluate_dom_snapshot(
+                result = evaluate_dom_snapshot(
                     final_url=page.url,
                     http_status=http_status,
                     load_time_ms=load_time_ms,
@@ -621,6 +644,15 @@ async def analyze_website_with_playwright(
                     headers=headers,
                     screenshot_base64=screenshot_b64,
                 )
+                bw_techs = await fetch_builtwith_technologies(validated.hostname)
+                if bw_techs:
+                    existing = {(t.name, t.source) for t in result.detected_technologies}
+                    for item in bw_techs:
+                        if (item.name, item.source) not in existing:
+                            result.detected_technologies.append(item)
+                            if item.name not in result.tech_stack:
+                                result.tech_stack.append(item.name)
+                return result
             finally:
                 await browser.close()
     except Exception as exc:

@@ -1,9 +1,21 @@
 from typing import Any
 
+import httpx
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from app.services.safe_browsing import UnsafeUrlError, validate_public_url
+from app.services.safe_browsing import (
+    MAX_PAGE_SIZE_BYTES,
+    MAX_REDIRECTS,
+    UnsafeUrlError,
+    validate_public_url,
+)
+from app.services.tech_detector import (
+    DetectedTechnology,
+    TechOpportunity,
+    detect_website_technologies,
+    generate_tech_opportunities,
+)
 from app.services.website_analyzer import (
     WebsiteAnalysisResult,
     analyze_website_with_playwright,
@@ -22,6 +34,14 @@ class WebsiteAuditRequest(BaseModel):
 
 class ValidateUrlRequest(BaseModel):
     url: str = Field(..., min_length=1)
+
+
+class TechDetectionResponse(BaseModel):
+    url: str
+    status: str
+    technologies: list[DetectedTechnology] = Field(default_factory=list)
+    opportunities: list[TechOpportunity] = Field(default_factory=list)
+    error_message: str | None = None
 
 
 class LeadScoringRequest(BaseModel):
@@ -69,6 +89,57 @@ async def audit_website(payload: WebsiteAuditRequest) -> WebsiteAnalysisResult:
         payload.url,
         capture_screenshot=payload.capture_screenshot,
     )
+
+
+@router.post("/website/detect-tech", response_model=TechDetectionResponse)
+async def detect_website_tech(payload: ValidateUrlRequest) -> TechDetectionResponse:
+    try:
+        validated = validate_public_url(payload.url)
+    except UnsafeUrlError as exc:
+        return TechDetectionResponse(
+            url=payload.url,
+            status="BLOCKED",
+            error_message=str(exc),
+        )
+
+    try:
+        async with httpx.AsyncClient(
+            follow_redirects=True,
+            max_redirects=MAX_REDIRECTS,
+            timeout=10.0,
+        ) as client:
+            res = await client.get(
+                validated.url,
+                headers={"User-Agent": "ClientPilotAI-TechDetector/1.0"},
+            )
+        final_url = str(res.url)
+        validate_public_url(final_url)
+        html = res.text[:MAX_PAGE_SIZE_BYTES]
+        headers = {k: v for k, v in res.headers.items()}
+        technologies = await detect_website_technologies(
+            html=html,
+            headers=headers,
+            url=final_url,
+        )
+        opportunities = generate_tech_opportunities(technologies)
+        return TechDetectionResponse(
+            url=final_url,
+            status="COMPLETED",
+            technologies=technologies,
+            opportunities=opportunities,
+        )
+    except UnsafeUrlError as exc:
+        return TechDetectionResponse(
+            url=payload.url,
+            status="BLOCKED",
+            error_message=str(exc),
+        )
+    except Exception as exc:
+        return TechDetectionResponse(
+            url=validated.url,
+            status="FAILED",
+            error_message=str(exc),
+        )
 
 
 @router.post("/leads/score", response_model=LeadScoringResponse)

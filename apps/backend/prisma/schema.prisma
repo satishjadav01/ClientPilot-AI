@@ -283,6 +283,7 @@ model Company {
   contacts      Contact[]
   websiteAudits WebsiteAudit[]
   leadScores    LeadScore[]
+  technologies  CompanyTechnology[]
 
   @@index([country, state, city, industry])
   @@index([businessCategory])
@@ -464,6 +465,27 @@ model WebsiteAudit {
   @@index([companyId, auditedAt])
   @@index([status, auditedAt])
   @@index([createdAt, id])
+}
+
+model CompanyTechnology {
+  id              String   @id @default(cuid())
+  companyId       String
+  name            String
+  category        String
+  source          String
+  confidence      String   @default("MEDIUM")
+  confidenceScore Int      @default(60)
+  indicatorOnly   Boolean  @default(false)
+  note            String?
+  detectedAt      DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, name, source])
+  @@index([companyId, detectedAt])
+  @@index([category])
 }
 
 // ============================================================================

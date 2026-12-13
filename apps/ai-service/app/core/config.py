@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379"
     cors_origin: str = "http://localhost:3000"
     version: str = "0.1.0"
+    builtwith_api_key: str | None = None
 
 
 settings = Settings()
