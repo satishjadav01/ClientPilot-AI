@@ -3,14 +3,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import type {
+  AuditComparisonDTO,
   CompanyListItem,
+  StructuredAuditReportDTO,
   WebsiteAnalysisStatsDTO,
   WebsiteAuditItemDTO,
 } from '@clientpilot/shared';
 import {
   AlertTriangle,
+  BarChart3,
   CheckCircle2,
+  Download,
   ExternalLink,
+  GitCompare,
   Globe,
   Lightbulb,
   Play,
@@ -24,7 +29,7 @@ import { DashboardShell } from '@/components/dashboard/dashboard-shell';
 import { EmptyState } from '@/components/dashboard/empty-state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
 function auditBadgeVariant(status: string): 'default' | 'secondary' | 'destructive' | 'outline' {
@@ -49,6 +54,13 @@ export default function WebsiteAnalysisPage() {
   const [banner, setBanner] = useState<string | null>(null);
 
   const [activeAudit, setActiveAudit] = useState<WebsiteAuditItemDTO | null>(null);
+  const [structuredReport, setStructuredReport] = useState<StructuredAuditReportDTO | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+
+  const [baseAuditId, setBaseAuditId] = useState('');
+  const [targetAuditId, setTargetAuditId] = useState('');
+  const [comparison, setComparison] = useState<AuditComparisonDTO | null>(null);
+  const [comparing, setComparing] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -67,8 +79,14 @@ export default function WebsiteAnalysisPage() {
       const statsJson = (await statsRes.json()) as { data?: WebsiteAnalysisStatsDTO };
       const companiesJson = (await companiesRes.json()) as { data?: { items?: CompanyListItem[] } };
 
-      setAudits(auditsJson.data?.items ?? []);
+      const auditItems = auditsJson.data?.items ?? [];
+      setAudits(auditItems);
       setStats(statsJson.data ?? null);
+      if (auditItems.length >= 2 && !baseAuditId && !targetAuditId) {
+        setBaseAuditId(auditItems[1]!.id);
+        setTargetAuditId(auditItems[0]!.id);
+      }
+
       const companyItems = companiesJson.data?.items ?? [];
       setCompanies(companyItems);
       if (!selectedCompanyId && companyItems.length > 0) {
@@ -79,7 +97,7 @@ export default function WebsiteAnalysisPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, authFetch, selectedCompanyId]);
+  }, [search, statusFilter, authFetch, selectedCompanyId, baseAuditId, targetAuditId]);
 
   useEffect(() => {
     const timer = setTimeout(() => void loadData(), 200);
@@ -121,10 +139,62 @@ export default function WebsiteAnalysisPage() {
     }
   }
 
+  async function handleInspectAudit(audit: WebsiteAuditItemDTO) {
+    setActiveAudit(audit);
+    setStructuredReport(null);
+    setReportLoading(true);
+    try {
+      const res = await authFetch(`/api/website-audits/${encodeURIComponent(audit.id)}/report`, {
+        cache: 'no-store',
+      });
+      const json = (await res.json()) as { data?: StructuredAuditReportDTO };
+      setStructuredReport(json.data ?? null);
+    } finally {
+      setReportLoading(false);
+    }
+  }
+
+  async function handleExportPdf(auditId: string) {
+    const res = await authFetch(`/api/website-audits/${encodeURIComponent(auditId)}/pdf`);
+    if (!res.ok) {
+      setBanner('Failed to export PDF report.');
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `website-audit-${auditId}.pdf`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleCompare() {
+    if (!baseAuditId || !targetAuditId || baseAuditId === targetAuditId) {
+      setBanner('Select two different audits to compare.');
+      return;
+    }
+    setComparing(true);
+    setBanner(null);
+    try {
+      const res = await authFetch(
+        `/api/website-audits/compare?baseId=${encodeURIComponent(baseAuditId)}&targetId=${encodeURIComponent(targetAuditId)}`,
+        { cache: 'no-store' }
+      );
+      const json = (await res.json()) as { data?: AuditComparisonDTO };
+      setComparison(json.data ?? null);
+    } finally {
+      setComparing(false);
+    }
+  }
+
+  const maxTrendCount = Math.max(1, ...(stats?.recentTrend ?? []).map((p) => p.count));
+  const maxDistCount = Math.max(1, ...(stats?.seoDistribution ?? []).map((d) => d.count));
+
   return (
     <DashboardShell
-      title="Website Analysis"
-      subtitle="Playwright-powered website audits, safe browsing checks, and development opportunities"
+      title="Website Audit & Reporting"
+      subtitle="Structured 10-section audit reports, PDF export, audit comparison, and trend charts"
     >
       <div className="space-y-5">
         {stats && (
@@ -179,6 +249,63 @@ export default function WebsiteAnalysisPage() {
           </div>
         )}
 
+        {stats && ((stats.recentTrend?.length ?? 0) > 0 || (stats.seoDistribution?.length ?? 0) > 0) && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <BarChart3 className="h-4 w-4 text-primary" /> Audit Activity & Avg SEO Trend
+                </CardTitle>
+                <CardDescription>Audits executed over recent dates</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {(stats.recentTrend ?? []).length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No audit trend data yet.</p>
+                ) : (
+                  <div className="flex h-36 items-end gap-2 pt-2">
+                    {(stats.recentTrend ?? []).map((pt) => (
+                      <div key={pt.label} className="flex flex-1 flex-col items-center gap-1">
+                        <span className="text-[10px] text-muted-foreground">
+                          {pt.count} ({pt.avgSeo})
+                        </span>
+                        <div
+                          className="w-full max-w-[36px] rounded-t bg-primary/80 transition-all"
+                          style={{ height: `${Math.max(8, Math.round((pt.count / maxTrendCount) * 84))}px` }}
+                          title={`${pt.label}: ${pt.count} audits, avg SEO ${pt.avgSeo}/100`}
+                        />
+                        <span className="text-[10px] text-muted-foreground">{pt.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Audit Compliance Breakdown</CardTitle>
+                <CardDescription>Status, SSL, and mobile-friendliness across audits</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {(stats.seoDistribution ?? []).map((entry) => (
+                  <div key={entry.label} className="space-y-1 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">{entry.label}</span>
+                      <span className="font-medium">{entry.count}</span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-primary"
+                        style={{ width: `${Math.round((entry.count / maxDistCount) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Run Safe Website Audit</CardTitle>
@@ -206,7 +333,7 @@ export default function WebsiteAnalysisPage() {
                 className="rounded-lg border bg-card px-3 py-2 text-sm outline-none"
               />
 
-              <label className="flex items-center gap-2 text-xs text-muted-foreground px-2">
+              <label className="flex items-center gap-2 px-2 text-xs text-muted-foreground">
                 <input
                   type="checkbox"
                   checked={captureScreenshot}
@@ -226,6 +353,76 @@ export default function WebsiteAnalysisPage() {
             </p>
           </CardContent>
         </Card>
+
+        {audits.length >= 2 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <GitCompare className="h-4 w-4 text-primary" /> Compare Website Audits
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-3 md:grid-cols-3">
+                <select
+                  value={baseAuditId}
+                  onChange={(e) => setBaseAuditId(e.target.value)}
+                  className="rounded-lg border bg-card px-3 py-2 text-sm outline-none"
+                  aria-label="Base audit"
+                >
+                  {audits.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      Base: {a.company?.name ?? a.url} ({new Date(a.auditedAt).toLocaleDateString()})
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={targetAuditId}
+                  onChange={(e) => setTargetAuditId(e.target.value)}
+                  className="rounded-lg border bg-card px-3 py-2 text-sm outline-none"
+                  aria-label="Target audit"
+                >
+                  {audits.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      Target: {a.company?.name ?? a.url} ({new Date(a.auditedAt).toLocaleDateString()})
+                    </option>
+                  ))}
+                </select>
+                <Button variant="outline" disabled={comparing} onClick={() => void handleCompare()}>
+                  {comparing ? 'Comparing...' : 'Compare Audits'}
+                </Button>
+              </div>
+
+              {comparison && (
+                <div className="grid gap-3 rounded-lg border bg-muted/30 p-4 text-xs sm:grid-cols-4">
+                  <div>
+                    <p className="text-muted-foreground">SEO Score Delta</p>
+                    <p className="text-base font-semibold">
+                      {comparison.deltas.seoScoreDelta !== null
+                        ? `${comparison.deltas.seoScoreDelta >= 0 ? '+' : ''}${comparison.deltas.seoScoreDelta}`
+                        : '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Load Time Delta</p>
+                    <p className="text-base font-semibold">
+                      {comparison.deltas.loadTimeMsDelta !== null
+                        ? `${comparison.deltas.loadTimeMsDelta >= 0 ? '+' : ''}${comparison.deltas.loadTimeMsDelta}ms`
+                        : '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Resolved Issues</p>
+                    <p className="text-base font-semibold">{comparison.resolvedIssues.length}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">New Issues</p>
+                    <p className="text-base font-semibold">{comparison.newIssues.length}</p>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         {banner && (
           <div className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
@@ -287,7 +484,7 @@ export default function WebsiteAnalysisPage() {
                     <th className="pb-2.5 font-medium">Issues</th>
                     <th className="pb-2.5 font-medium">Opportunities</th>
                     <th className="pb-2.5 font-medium">Audited At</th>
-                    <th className="pb-2.5 text-right font-medium">Report</th>
+                    <th className="pb-2.5 text-right font-medium">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -305,7 +502,7 @@ export default function WebsiteAnalysisPage() {
                           audit.companyId
                         )}
                       </td>
-                      <td className="py-3 max-w-[200px] truncate">
+                      <td className="max-w-[200px] truncate py-3">
                         <a
                           href={audit.url}
                           target="_blank"
@@ -331,9 +528,21 @@ export default function WebsiteAnalysisPage() {
                       <td className="py-3 text-xs text-muted-foreground">
                         {new Date(audit.auditedAt).toLocaleString()}
                       </td>
-                      <td className="py-3 text-right">
-                        <Button size="sm" variant="ghost" onClick={() => setActiveAudit(audit)}>
-                          Inspect
+                      <td className="space-x-1 whitespace-nowrap py-3 text-right">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void handleInspectAudit(audit)}
+                        >
+                          Report
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void handleExportPdf(audit.id)}
+                          title="Export PDF report"
+                        >
+                          <Download className="h-3.5 w-3.5" />
                         </Button>
                       </td>
                     </tr>
@@ -358,102 +567,117 @@ export default function WebsiteAnalysisPage() {
           >
             <div className="flex items-center justify-between border-b px-5 py-4">
               <div>
-                <h2 className="text-base font-semibold">Website Audit Report</h2>
-                <p className="text-xs text-muted-foreground break-all">{activeAudit.url}</p>
+                <h2 className="text-base font-semibold">Structured Website Audit Report</h2>
+                <p className="break-all text-xs text-muted-foreground">{activeAudit.url}</p>
               </div>
-              <Button variant="ghost" size="sm" onClick={() => setActiveAudit(null)}>
-                <X className="h-4 w-4" />
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void handleExportPdf(activeAudit.id)}
+                >
+                  <Download className="mr-1.5 h-3.5 w-3.5" /> Export PDF
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setActiveAudit(null)}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
             </div>
 
-            <div className="flex-1 space-y-5 overflow-y-auto p-5 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={auditBadgeVariant(activeAudit.status)}>{activeAudit.status}</Badge>
-                <Badge variant="outline">SEO: {activeAudit.seoScore ?? 0}/100</Badge>
-                <Badge variant="outline">
-                  {activeAudit.mobileFriendly ? 'Mobile Friendly' : 'Mobile Issues'}
-                </Badge>
-                {(activeAudit.techStack ?? []).map((tech) => (
-                  <Badge key={tech} variant="secondary">
-                    {tech}
-                  </Badge>
-                ))}
-              </div>
-
-              {activeAudit.errorMessage && (
-                <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
-                  {activeAudit.errorMessage}
+            <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs">
+              {reportLoading ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-16 w-full" />
+                  <Skeleton className="h-24 w-full" />
                 </div>
-              )}
+              ) : structuredReport ? (
+                <>
+                  <div className="rounded-lg border bg-muted/40 p-3 space-y-1">
+                    <p className="font-medium">Performance Measurement Notice</p>
+                    <p className="text-muted-foreground">{structuredReport.performanceDisclaimer}</p>
+                    <p className="text-muted-foreground">
+                      Cited URLs: {structuredReport.citedUrls.join(', ')}
+                    </p>
+                  </div>
 
-              {activeAudit.screenshotBase64 && (
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    Captured Screenshot
-                  </h3>
-                  <img
-                    src={activeAudit.screenshotBase64}
-                    alt={`Screenshot of ${activeAudit.url}`}
-                    className="w-full rounded-lg border object-cover"
-                  />
-                </div>
-              )}
+                  {activeAudit.screenshotBase64 && (
+                    <img
+                      src={activeAudit.screenshotBase64}
+                      alt={`Screenshot of ${activeAudit.url}`}
+                      className="w-full rounded-lg border object-cover"
+                    />
+                  )}
 
-              <div className="space-y-2">
-                <h3 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  <AlertTriangle className="h-3.5 w-3.5" /> Detected Issues (
-                  {activeAudit.issues?.length ?? 0})
-                </h3>
-                {(activeAudit.issues ?? []).length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No major issues detected.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {(activeAudit.issues ?? []).map((issue, idx) => (
-                      <div key={idx} className="rounded-lg border bg-card p-3 text-xs space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="font-semibold">{issue.title}</span>
-                          <Badge variant={issue.severity === 'HIGH' ? 'destructive' : 'outline'}>
-                            {issue.severity}
+                  {[
+                    ['1. Website Overview', structuredReport.sections.websiteOverview],
+                    ['2. Design Observations', structuredReport.sections.designObservations],
+                    ['3. Mobile Responsiveness', structuredReport.sections.mobileResponsiveness],
+                    ['4. Performance Observations', structuredReport.sections.performanceObservations],
+                    ['5. SEO Observations', structuredReport.sections.seoObservations],
+                    ['6. Accessibility Observations', structuredReport.sections.accessibilityObservations],
+                  ].map(([title, data]) => (
+                    <div key={String(title)} className="rounded-lg border bg-card p-3 space-y-1">
+                      <h3 className="font-semibold">{String(title)}</h3>
+                      <pre className="overflow-auto whitespace-pre-wrap text-[11px] text-muted-foreground">
+                        {JSON.stringify(data, null, 2)}
+                      </pre>
+                    </div>
+                  ))}
+
+                  <div className="rounded-lg border bg-card p-3 space-y-1.5">
+                    <h3 className="font-semibold">7. Technology Detection</h3>
+                    {structuredReport.sections.technologyDetection.length === 0 ? (
+                      <p className="text-muted-foreground">No technologies detected.</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {structuredReport.sections.technologyDetection.map((t, i) => (
+                          <Badge key={i} variant="secondary">
+                            {t.name} ({t.confidence})
                           </Badge>
-                        </div>
-                        <p className="text-muted-foreground">{issue.description}</p>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-lg border bg-card p-3 space-y-1">
+                    <h3 className="font-semibold">8. Missing Functionality</h3>
+                    {structuredReport.sections.missingFunctionality.length === 0 ? (
+                      <p className="text-muted-foreground">None identified.</p>
+                    ) : (
+                      <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
+                        {structuredReport.sections.missingFunctionality.map((m, i) => (
+                          <li key={i}>{m}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  <div className="rounded-lg border bg-card p-3 space-y-1.5">
+                    <h3 className="flex items-center gap-1 font-semibold">
+                      <Lightbulb className="h-3.5 w-3.5" /> 9. Potential Development Opportunities
+                    </h3>
+                    {structuredReport.sections.potentialDevelopmentOpportunities.map((opp, i) => (
+                      <div key={i} className="border-t pt-1.5">
+                        <span className="font-medium">[{opp.impact}] {opp.title}:</span>{' '}
+                        <span className="text-muted-foreground">{opp.recommendation}</span>
                       </div>
                     ))}
                   </div>
-                )}
-              </div>
 
-              <div className="space-y-2">
-                <h3 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  <Lightbulb className="h-3.5 w-3.5" /> Development Opportunities (
-                  {activeAudit.opportunities?.length ?? 0})
-                </h3>
-                {(activeAudit.opportunities ?? []).length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No opportunities identified.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {(activeAudit.opportunities ?? []).map((opp, idx) => (
-                      <div key={idx} className="rounded-lg border bg-card p-3 text-xs space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="font-semibold">{opp.title}</span>
-                          <Badge variant="secondary">{opp.impact} IMPACT</Badge>
-                        </div>
-                        <p className="text-muted-foreground">{opp.recommendation}</p>
+                  <div className="rounded-lg border bg-card p-3 space-y-1.5">
+                    <h3 className="flex items-center gap-1 font-semibold">
+                      <AlertTriangle className="h-3.5 w-3.5" /> 10. Suggested Improvements
+                    </h3>
+                    {structuredReport.sections.suggestedImprovements.map((imp, i) => (
+                      <div key={i} className="border-t pt-1.5">
+                        <span className="font-medium">[{imp.priority}] {imp.title}:</span>{' '}
+                        <span className="text-muted-foreground">{imp.recommendation}</span>
                       </div>
                     ))}
                   </div>
-                )}
-              </div>
-
-              {activeAudit.findings && (
-                <div className="space-y-1.5">
-                  <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    Technical Findings (All 11 Checks)
-                  </h3>
-                  <pre className="max-h-72 overflow-auto rounded-lg border bg-muted/40 p-3 text-[11px]">
-                    {JSON.stringify(activeAudit.findings, null, 2)}
-                  </pre>
-                </div>
+                </>
+              ) : (
+                <p className="text-muted-foreground">Report unavailable.</p>
               )}
             </div>
           </div>

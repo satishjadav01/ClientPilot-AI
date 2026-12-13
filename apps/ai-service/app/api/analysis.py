@@ -4,6 +4,11 @@ import httpx
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from app.services.requirement_detector import (
+    RequirementDetectionRequest,
+    RequirementDetectionResponse,
+    detect_development_requirements,
+)
 from app.services.safe_browsing import (
     MAX_PAGE_SIZE_BYTES,
     MAX_REDIRECTS,
@@ -140,6 +145,11 @@ async def detect_website_tech(payload: ValidateUrlRequest) -> TechDetectionRespo
             status="FAILED",
             error_message=str(exc),
         )
+
+
+@router.post("/requirements/detect", response_model=RequirementDetectionResponse)
+async def detect_requirements(payload: RequirementDetectionRequest) -> RequirementDetectionResponse:
+    return detect_development_requirements(payload)
 
 
 @router.post("/leads/score", response_model=LeadScoringResponse)

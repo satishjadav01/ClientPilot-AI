@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { SUPPORTED_COUNTRIES, type RecentLeadSummary } from '@clientpilot/shared';
 import { Archive, Download, Loader2, Plus, Search, Trash2, Users } from 'lucide-react';
 import { useAuth } from '@/components/auth-provider';
@@ -252,7 +253,11 @@ export default function AllLeadsPage() {
                 <tbody className="divide-y">
                   {items.map((lead) => (
                     <tr key={lead.id} className="hover:bg-muted/40">
-                      <td className="py-3 font-medium">{lead.companyName}</td>
+                      <td className="py-3 font-medium">
+                        <Link href={`/leads/${lead.id}`} className="text-primary hover:underline">
+                          {lead.companyName}
+                        </Link>
+                      </td>
                       <td className="py-3 text-muted-foreground">{lead.industry}</td>
                       <td className="py-3 text-muted-foreground">{lead.country}</td>
                       <td className="py-3 text-muted-foreground">{lead.email ?? '—'}</td>

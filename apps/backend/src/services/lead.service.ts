@@ -20,16 +20,41 @@ export interface LeadListQuery {
   sourceType?: LeadSourceType;
   country?: string;
   industry?: string;
+  minScore?: number;
+  maxScore?: number;
+  priorityCategory?: string;
 }
 
 function buildWhere(query: LeadListQuery): Prisma.ClientLeadWhereInput {
   const search = (query.search ?? '').trim();
+  const hasScoreFilter =
+    query.minScore !== undefined ||
+    query.maxScore !== undefined ||
+    Boolean(query.priorityCategory);
+
   return {
     deletedAt: null,
     ...(query.status ? { status: query.status } : {}),
     ...(query.sourceType ? { sourceType: query.sourceType } : {}),
     ...(query.country ? { country: { equals: query.country, mode: 'insensitive' } } : {}),
     ...(query.industry ? { industry: { contains: query.industry, mode: 'insensitive' } } : {}),
+    ...(hasScoreFilter
+      ? {
+          leadScores: {
+            some: {
+              ...(query.priorityCategory ? { priorityCategory: query.priorityCategory } : {}),
+              ...(query.minScore !== undefined || query.maxScore !== undefined
+                ? {
+                    overallScore: {
+                      ...(query.minScore !== undefined ? { gte: query.minScore } : {}),
+                      ...(query.maxScore !== undefined ? { lte: query.maxScore } : {}),
+                    },
+                  }
+                : {}),
+            },
+          },
+        }
+      : {}),
     ...(search
       ? {
           OR: [

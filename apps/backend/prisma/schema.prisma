@@ -279,11 +279,14 @@ model Company {
   updatedAt        DateTime         @updatedAt
   deletedAt        DateTime?
 
-  leads         ClientLead[]
-  contacts      Contact[]
-  websiteAudits WebsiteAudit[]
-  leadScores    LeadScore[]
-  technologies  CompanyTechnology[]
+  leads                ClientLead[]
+  contacts             Contact[]
+  websiteAudits        WebsiteAudit[]
+  leadScores           LeadScore[]
+  technologies         CompanyTechnology[]
+  detectedRequirements DetectedRequirement[]
+  researchReports      CompanyResearch[]
+  recommendations      ClientRecommendation[]
 
   @@index([country, state, city, industry])
   @@index([businessCategory])
@@ -323,10 +326,12 @@ model ClientLead {
   discoveryJob DiscoveryJob? @relation(fields: [discoveryJobId], references: [id], onDelete: SetNull)
   owner        User?         @relation(fields: [ownerId], references: [id], onDelete: SetNull)
 
-  contacts          Contact[]
-  leadScores        LeadScore[]
-  outreachHistories OutreachHistory[]
-  followUps         FollowUp[]
+  contacts           Contact[]
+  leadScores         LeadScore[]
+  leadScoreHistories LeadScoreHistory[]
+  recommendations    ClientRecommendation[]
+  outreachHistories  OutreachHistory[]
+  followUps          FollowUp[]
 
   @@unique([companyId, sourceId])
   @@index([status, createdAt, id])
@@ -488,6 +493,201 @@ model CompanyTechnology {
   @@index([category])
 }
 
+model DetectedRequirement {
+  id               String   @id @default(cuid())
+  companyId        String
+  category         String
+  title            String
+  observedFacts    String[]
+  evidenceSummary  String
+  sourceUrl        String
+  potentialService String
+  confidenceScore  Int
+  hypothesisReason String
+  detectedByModel  String   @default("evidence-requirement-engine-v1")
+  detectedAt       DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, category])
+  @@index([companyId, confidenceScore])
+  @@index([category])
+}
+
+model CompanyResearch {
+  id                   String   @id @default(cuid())
+  companyId            String
+  companySummary       String
+  businessModel        String
+  industry             String
+  productsAndServices  String[]
+  targetCustomers      String[]
+  technologySignals    String[]
+  advertisedProjects   String[]
+  hiringSignals        String[]
+  businessOpportunities String[]
+  softwareRequirements String[]
+  relevantServices     String[]
+  skillAlignment       Json
+  skillMatchScore      Int      @default(0)
+  evidenceUrls         String[]
+  researchConfidence   Int      @default(50)
+  uncertaintyNotes     String[]
+  modelUsed            String?
+  totalTokens          Int      @default(0)
+  estimatedCostUsd     Float    @default(0)
+  researchedAt         DateTime @default(now())
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, researchedAt])
+}
+
+model ClientRecommendation {
+  id                          String   @id @default(cuid())
+  companyId                   String
+  leadId                      String?
+  whyPotentialClient          String
+  potentialProblem            String
+  recommendedService          String
+  proposedTechnicalSolution   String
+  estimatedComplexity         String   @default("MEDIUM")
+  relevantSkills              String[]
+  supportingEvidence          String[]
+  evidenceUrls                String[]
+  suggestedFirstContactApproach String
+  modelUsed                   String?
+  generatedAt                 DateTime @default(now())
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lead    ClientLead? @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, generatedAt])
+  @@index([leadId, generatedAt])
+}
+
+model AutomationRule {
+  id             String    @id @default(cuid())
+  name           String    @unique
+  workerType     String
+  cronExpression String
+  enabled        Boolean   @default(true)
+  priority       Int       @default(5)
+  maxAttempts    Int       @default(3)
+  backoffDelayMs Int       @default(2000)
+  payload        Json?
+  repeatJobKey   String?
+  lastRunAt      DateTime?
+  nextRunAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([enabled, nextRunAt])
+}
+
+model AutomationJob {
+  id             String    @id @default(cuid())
+  workerType     String
+  status         JobStatus @default(QUEUED)
+  priority       Int       @default(5)
+  maxAttempts    Int       @default(3)
+  attemptsMade   Int       @default(0)
+  backoffDelayMs Int       @default(2000)
+  dedupeKey      String?
+  queueJobId     String?
+  payload        Json?
+  result         Json?
+  errorMessage   String?
+  scheduledFor   DateTime?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  logs AutomationLog[]
+
+  @@index([status, createdAt])
+  @@index([workerType, status])
+  @@index([dedupeKey, status])
+}
+
+model AutomationLog {
+  id        String   @id @default(cuid())
+  jobId     String
+  level     String   @default("INFO")
+  message   String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  job AutomationJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, createdAt])
+}
+
+model SyncRun {
+  id                     String             @id @default(cuid())
+  triggerType            String             @default("MANUAL")
+  providerCode           String
+  country                String
+  industry               String
+  keyword                String
+  status                 JobStatus          @default(RUNNING)
+  fetchedCount           Int                @default(0)
+  newCompaniesCount      Int                @default(0)
+  existingCompaniesCount Int                @default(0)
+  newLeadsCount          Int                @default(0)
+  qualifiedLeadsCount    Int                @default(0)
+  duplicatesSkipped      Int                @default(0)
+  failedCount            Int                @default(0)
+  stepHistory            Json?
+  errorMessage           String?
+  startedAt              DateTime           @default(now())
+  completedAt            DateTime?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  failedRecords SyncFailedRecord[]
+
+  @@index([status, startedAt])
+  @@index([providerCode, startedAt])
+}
+
+model SyncFailedRecord {
+  id           String    @id @default(cuid())
+  syncRunId    String
+  providerCode String
+  companyName  String
+  domain       String?
+  payload      Json
+  errorMessage String
+  attempts     Int       @default(1)
+  resolved     Boolean   @default(false)
+  resolvedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  syncRun SyncRun @relation(fields: [syncRunId], references: [id], onDelete: Cascade)
+
+  @@index([resolved, createdAt])
+  @@index([syncRunId])
+}
+
+model ProviderQuota {
+  id           String   @id @default(cuid())
+  providerCode String   @unique
+  dailyLimit   Int      @default(100)
+  usedToday    Int      @default(0)
+  windowResetAt DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
 // ============================================================================
 // 8. ClientRequirement
 // ============================================================================
@@ -531,6 +731,10 @@ model LeadScore {
   icpFitScore         Int
   intentScore         Int
   contactabilityScore Int
+  priorityCategory    String   @default("RESEARCH_REQUIRED")
+  breakdown           Json?
+  weightsUsed         Json?
+  qualityDisclaimer   String?
   rationale           String?
   scoredByModel       String?
   scoredAt            DateTime @default(now())
@@ -543,8 +747,38 @@ model LeadScore {
 
   @@unique([leadId, requirementId])
   @@index([overallScore, createdAt])
+  @@index([priorityCategory, overallScore])
   @@index([companyId])
   @@index([leadId])
+}
+
+model LeadScoreHistory {
+  id               String   @id @default(cuid())
+  leadId           String
+  overallScore     Int
+  priorityCategory String
+  breakdown        Json
+  weightsUsed      Json
+  rationale        String
+  scoredAt         DateTime @default(now())
+
+  lead ClientLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, scoredAt])
+}
+
+model LeadScoreConfig {
+  id                             String   @id @default(cuid())
+  key                            String   @unique @default("default")
+  relevantDevelopmentRequirement Int      @default(25)
+  activeProjectOrHiring          Int      @default(20)
+  businessAndServiceFit          Int      @default(20)
+  validOfficialWebsite           Int      @default(10)
+  verifiedBusinessEmail          Int      @default(10)
+  availableBusinessPhone         Int      @default(5)
+  recentOpportunitySignal        Int      @default(10)
+  updatedAt                      DateTime @updatedAt
+  createdAt                      DateTime @default(now())
 }
 
 // ============================================================================
@@ -643,25 +877,52 @@ model SearchResult {
 // 12. AgentExecution
 // ============================================================================
 
+model AgentConfig {
+  id           String   @id @default(cuid())
+  agentType    String   @unique
+  displayName  String
+  description  String
+  enabled      Boolean  @default(true)
+  model        String   @default("gpt-4o-mini")
+  temperature  Float    @default(0.2)
+  maxTokens    Int      @default(1200)
+  maxRetries   Int      @default(3)
+  systemPrompt String
+  config       Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
 model AgentExecution {
-  id             String      @id @default(cuid())
-  discoveryJobId String?
-  agentName      String
-  taskType       String
-  status         AgentStatus @default(PENDING)
-  inputSummary   Json?
-  outputSummary  Json?
-  durationMs     Int?
-  errorMessage   String?
-  startedAt      DateTime    @default(now())
-  completedAt    DateTime?
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
+  id               String      @id @default(cuid())
+  discoveryJobId   String?
+  agentType        String?
+  companyId        String?
+  leadId           String?
+  queueJobId       String?
+  agentName        String
+  taskType         String
+  status           AgentStatus @default(PENDING)
+  attempts         Int         @default(1)
+  promptTokens     Int         @default(0)
+  completionTokens Int         @default(0)
+  totalTokens      Int         @default(0)
+  estimatedCostUsd Float       @default(0)
+  modelUsed        String?
+  inputSummary     Json?
+  outputSummary    Json?
+  durationMs       Int?
+  errorMessage     String?
+  startedAt        DateTime    @default(now())
+  completedAt      DateTime?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
 
   discoveryJob DiscoveryJob? @relation(fields: [discoveryJobId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
   @@index([agentName, createdAt])
+  @@index([agentType, createdAt])
   @@index([discoveryJobId])
 }
 

@@ -41,6 +41,7 @@ export const leadRepository = {
         source: true,
         contacts: { where: { deletedAt: null } },
         leadScores: { orderBy: { scoredAt: 'desc' } },
+        recommendations: { orderBy: { generatedAt: 'desc' } },
       },
     });
   },

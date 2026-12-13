@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 from pydantic import BaseModel, Field
 
+from app.core.config import settings
 from app.services.safe_browsing import (
     MAX_EXECUTION_TIME_MS,
     MAX_PAGE_SIZE_BYTES,
@@ -424,6 +425,10 @@ def evaluate_dom_snapshot(
         "ecommerce": ecommerce_info,
         "seoBasics": seo_basics,
         "accessibilityBasics": accessibility_basics,
+        "lighthouse": {
+            "measured": False,
+            "note": "Lighthouse/PageSpeed API not configured; only actual Playwright navigation timings are reported.",
+        },
     }
 
     return WebsiteAnalysisResult(
@@ -652,6 +657,32 @@ async def analyze_website_with_playwright(
                             result.detected_technologies.append(item)
                             if item.name not in result.tech_stack:
                                 result.tech_stack.append(item.name)
+
+                if settings.pagespeed_api_key:
+                    try:
+                        import httpx
+                        async with httpx.AsyncClient(timeout=12.0) as ps_client:
+                            ps_res = await ps_client.get(
+                                "https://www.googleapis.com/pagespeedonline/v5/runPagespeed",
+                                params={
+                                    "url": page.url,
+                                    "key": settings.pagespeed_api_key,
+                                    "category": ["performance", "accessibility", "seo", "best-practices"],
+                                },
+                            )
+                            if ps_res.status_code == 200:
+                                cats = ps_res.json().get("lighthouseResult", {}).get("categories", {})
+                                result.findings["lighthouse"] = {
+                                    "measured": True,
+                                    "source": "pagespeed_insights",
+                                    "performance": round((cats.get("performance", {}).get("score") or 0) * 100),
+                                    "accessibility": round((cats.get("accessibility", {}).get("score") or 0) * 100),
+                                    "seo": round((cats.get("seo", {}).get("score") or 0) * 100),
+                                    "bestPractices": round((cats.get("best-practices", {}).get("score") or 0) * 100),
+                                }
+                    except Exception:
+                        pass
+
                 return result
             finally:
                 await browser.close()

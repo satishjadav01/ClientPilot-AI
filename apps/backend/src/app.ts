@@ -11,8 +11,10 @@ import { requestLogger } from './middleware/logger.middleware.js';
 import { notFoundHandler } from './middleware/not-found.middleware.js';
 import { apiRateLimiter } from './middleware/rate-limit.middleware.js';
 import { activityRouter } from './routes/activity.routes.js';
+import { agentsRouter } from './routes/agents.routes.js';
 import { aiRouter } from './routes/ai.routes.js';
 import { authRouter } from './routes/auth.routes.js';
+import { automationRouter } from './routes/automation.routes.js';
 import { companiesRouter } from './routes/companies.routes.js';
 import { contactVerificationRouter } from './routes/contact-verification.routes.js';
 import { contactsRouter } from './routes/contacts.routes.js';
@@ -22,11 +24,13 @@ import { freelanceRouter } from './routes/freelance.routes.js';
 import { healthRouter } from './routes/health.routes.js';
 import { jobsRouter } from './routes/jobs.routes.js';
 import { leadSourcesRouter } from './routes/lead-sources.routes.js';
+import { leadScoringRouter } from './routes/lead-scoring.routes.js';
 import { leadsRouter } from './routes/leads.routes.js';
 import { notificationsRouter } from './routes/notifications.routes.js';
 import { overviewRouter } from './routes/overview.routes.js';
 import { phoneDiscoveryRouter } from './routes/phone-discovery.routes.js';
 import { searchRouter } from './routes/search.routes.js';
+import { syncRouter } from './routes/sync.routes.js';
 import { websiteAuditsRouter } from './routes/website-audits.routes.js';
 
 export function createApp(): Express {
@@ -69,6 +73,7 @@ export function createApp(): Express {
   app.use('/api/dashboard/stats', authenticate, overviewRouter);
   app.use('/api/companies', authenticate, companiesRouter);
   app.use('/api/leads', authenticate, leadsRouter);
+  app.use('/api/lead-scoring', authenticate, leadScoringRouter);
   app.use('/api/contacts', authenticate, contactsRouter);
   app.use('/api/contact-verification', authenticate, contactVerificationRouter);
   app.use('/api/lead-sources', authenticate, leadSourcesRouter);
@@ -80,6 +85,9 @@ export function createApp(): Express {
   app.use('/api/freelance', authenticate, freelanceRouter);
   app.use('/api/search', authenticate, searchRouter);
   app.use('/api/ai', authenticate, aiRouter);
+  app.use('/api/agents', authenticate, agentsRouter);
+  app.use('/api/automation', authenticate, automationRouter);
+  app.use('/api/sync', authenticate, syncRouter);
   app.use('/api/notifications', authenticate, notificationsRouter);
   app.use('/api/activity', authenticate, activityRouter);
 

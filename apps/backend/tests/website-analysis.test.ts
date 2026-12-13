@@ -15,9 +15,11 @@ vi.mock('../src/lib/prisma.js', () => {
                 name: 'Acme Studio',
                 domain: 'acmestudio.io',
                 websiteUrl: 'https://acmestudio.io',
+                developmentOpportunities: [],
               }
             : null
         ),
+        update: vi.fn(async () => ({ id: 'cmp_1' })),
       },
       websiteAudit: {
         count: vi.fn(async ({ where }: { where?: Record<string, unknown> } = {}) => {

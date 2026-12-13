@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { leadService } from '../services/lead.service.js';
+import { recommendationService } from '../services/recommendation.service.js';
 import { sendSuccess } from '../utils/api-response.js';
 import { AppError } from '../utils/app-error.js';
 import { listLeadsQuerySchema } from '../validators/lead.validator.js';
@@ -48,5 +49,13 @@ export const leadController = {
   async remove(req: Request, res: Response) {
     await leadService.remove(String(req.params.id), req.user?.id);
     sendSuccess(res, { message: 'Lead deleted.' });
+  },
+
+  async generateRecommendations(req: Request, res: Response) {
+    const result = await recommendationService.generateForLead(
+      String(req.params.id),
+      req.user?.id
+    );
+    sendSuccess(res, result, 201);
   },
 };

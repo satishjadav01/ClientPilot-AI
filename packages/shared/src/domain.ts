@@ -149,6 +149,79 @@ export interface DetectedTechnologyDTO {
   detectedAt: string;
 }
 
+export type DevelopmentRequirementCategory =
+  | 'NEW_WEBSITE'
+  | 'WEBSITE_REDESIGN'
+  | 'ECOMMERCE_DEVELOPMENT'
+  | 'CRM_DEVELOPMENT'
+  | 'ERP_DEVELOPMENT'
+  | 'SAAS_DEVELOPMENT'
+  | 'ADMIN_DASHBOARD'
+  | 'API_INTEGRATION'
+  | 'MOBILE_RESPONSIVE_IMPROVEMENTS'
+  | 'WEBSITE_PERFORMANCE_IMPROVEMENTS'
+  | 'DATABASE_DRIVEN_APPLICATIONS'
+  | 'AUTOMATION_SYSTEMS';
+
+export interface DetectedRequirementDTO {
+  id?: string;
+  companyId?: string;
+  category: DevelopmentRequirementCategory | string;
+  title: string;
+  observedFacts: string[];
+  evidenceSummary: string;
+  sourceUrl: string;
+  potentialService: string;
+  confidenceScore: number;
+  hypothesisReason: string;
+  detectedByModel?: string;
+  detectedAt: string;
+}
+
+export const USER_DEVELOPMENT_SKILLS = [
+  'HTML',
+  'CSS',
+  'JavaScript',
+  'React.js',
+  'Next.js',
+  'Node.js',
+  'Python',
+  'PostgreSQL',
+  'MongoDB',
+] as const;
+
+export interface SkillAlignmentItem {
+  requirement: string;
+  matchedSkills: string[];
+  serviceOffered: string;
+  fitLevel: 'HIGH' | 'MEDIUM' | 'LOW';
+}
+
+export interface CompanyResearchDTO {
+  id: string;
+  companyId: string;
+  companySummary: string;
+  businessModel: string;
+  industry: string;
+  productsAndServices: string[];
+  targetCustomers: string[];
+  technologySignals: string[];
+  advertisedProjects: string[];
+  hiringSignals: string[];
+  businessOpportunities: string[];
+  softwareRequirements: string[];
+  relevantServices: string[];
+  skillAlignment: SkillAlignmentItem[];
+  skillMatchScore: number;
+  evidenceUrls: string[];
+  researchConfidence: number;
+  uncertaintyNotes: string[];
+  modelUsed?: string | null;
+  totalTokens: number;
+  estimatedCostUsd: number;
+  researchedAt: string;
+}
+
 export interface CompanyDetailDTO extends CompanyListItem {
   subIndustry?: string | null;
   leads: Array<{
@@ -197,6 +270,8 @@ export interface CompanyDetailDTO extends CompanyListItem {
     scoredAt: string;
   }>;
   technologies?: DetectedTechnologyDTO[];
+  detectedRequirements?: DetectedRequirementDTO[];
+  researchReports?: CompanyResearchDTO[];
 }
 
 export type EmailType = 'GENERAL' | 'SALES' | 'SUPPORT' | 'BUSINESS' | 'PROFESSIONAL';
@@ -328,6 +403,364 @@ export interface WebsiteAnalysisStatsDTO {
   averageSeoScore: number;
   mobileFriendlyCount: number;
   sslValidCount: number;
+  recentTrend?: Array<{ label: string; count: number; avgSeo: number }>;
+  seoDistribution?: Array<{ label: string; count: number }>;
+}
+
+export interface StructuredAuditReportDTO {
+  auditId: string;
+  companyId: string;
+  companyName: string;
+  url: string;
+  auditedAt: string;
+  status: WebsiteAuditStatus | string;
+  citedUrls: string[];
+  lighthouseMeasured: boolean;
+  lighthouseScores?: {
+    performance?: number | null;
+    accessibility?: number | null;
+    seo?: number | null;
+    bestPractices?: number | null;
+  } | null;
+  performanceDisclaimer: string;
+  sections: {
+    websiteOverview: Record<string, unknown>;
+    designObservations: Record<string, unknown>;
+    mobileResponsiveness: Record<string, unknown>;
+    performanceObservations: Record<string, unknown>;
+    seoObservations: Record<string, unknown>;
+    accessibilityObservations: Record<string, unknown>;
+    technologyDetection: DetectedTechnologyDTO[];
+    missingFunctionality: string[];
+    potentialDevelopmentOpportunities: WebsiteAuditOpportunity[];
+    suggestedImprovements: Array<{ priority: string; title: string; recommendation: string }>;
+  };
+}
+
+export interface AuditComparisonDTO {
+  baseAudit: {
+    id: string;
+    url: string;
+    auditedAt: string;
+    status: string;
+    seoScore: number | null;
+    loadTimeMs: number | null;
+    mobileFriendly: boolean;
+    sslValid: boolean;
+  };
+  targetAudit: {
+    id: string;
+    url: string;
+    auditedAt: string;
+    status: string;
+    seoScore: number | null;
+    loadTimeMs: number | null;
+    mobileFriendly: boolean;
+    sslValid: boolean;
+  };
+  deltas: {
+    seoScoreDelta: number | null;
+    loadTimeMsDelta: number | null;
+    mobileFriendlyChanged: boolean;
+    sslValidChanged: boolean;
+  };
+  resolvedIssues: WebsiteAuditIssue[];
+  newIssues: WebsiteAuditIssue[];
+  addedTechnologies: string[];
+  removedTechnologies: string[];
+}
+
+export type SpecializedAgentType =
+  | 'DISCOVERY_AGENT'
+  | 'BUSINESS_RESEARCH_AGENT'
+  | 'WEBSITE_AUDIT_AGENT'
+  | 'CONTACT_FINDER_AGENT'
+  | 'CONTACT_VERIFICATION_AGENT'
+  | 'REQUIREMENT_DETECTION_AGENT'
+  | 'LEAD_QUALIFICATION_AGENT'
+  | 'REPORTING_AGENT';
+
+export interface AgentConfigDTO {
+  id?: string;
+  agentType: SpecializedAgentType;
+  displayName: string;
+  description: string;
+  enabled: boolean;
+  model: string;
+  temperature: number;
+  maxTokens: number;
+  maxRetries: number;
+  systemPrompt: string;
+  forbiddenActions: string[];
+  updatedAt?: string;
+}
+
+export interface AgentExecutionDTO {
+  id: string;
+  agentType?: string | null;
+  agentName: string;
+  taskType: string;
+  companyId?: string | null;
+  leadId?: string | null;
+  queueJobId?: string | null;
+  status: string;
+  attempts: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+  modelUsed?: string | null;
+  durationMs?: number | null;
+  errorMessage?: string | null;
+  inputSummary?: Record<string, unknown> | null;
+  outputSummary?: Record<string, unknown> | null;
+  startedAt: string;
+  completedAt?: string | null;
+}
+
+export interface AgentOrchestrationStatsDTO {
+  totalExecutions: number;
+  succeededExecutions: number;
+  failedExecutions: number;
+  runningExecutions: number;
+  totalTokens: number;
+  totalEstimatedCostUsd: number;
+  enabledAgents: number;
+  totalAgents: number;
+}
+
+export type LeadPriorityCategory =
+  | 'HIGH_PRIORITY'
+  | 'MEDIUM_PRIORITY'
+  | 'LOW_PRIORITY'
+  | 'RESEARCH_REQUIRED';
+
+export interface LeadScoringWeightsDTO {
+  relevantDevelopmentRequirement: number;
+  activeProjectOrHiring: number;
+  businessAndServiceFit: number;
+  validOfficialWebsite: number;
+  verifiedBusinessEmail: number;
+  availableBusinessPhone: number;
+  recentOpportunitySignal: number;
+}
+
+export interface LeadScoreFactorBreakdown {
+  key: keyof LeadScoringWeightsDTO;
+  label: string;
+  maxPoints: number;
+  earnedPoints: number;
+  satisfied: boolean;
+  explanation: string;
+}
+
+export interface LeadScoreItemDTO {
+  id: string;
+  leadId: string;
+  companyId: string;
+  companyName: string;
+  domain: string;
+  industry: string;
+  country: string;
+  overallScore: number;
+  priorityCategory: LeadPriorityCategory;
+  priorityLabel: string;
+  breakdown: LeadScoreFactorBreakdown[];
+  weightsUsed: LeadScoringWeightsDTO;
+  rationale: string;
+  qualityDisclaimer: string;
+  scoredAt: string;
+}
+
+export interface LeadScoreHistoryDTO {
+  id: string;
+  leadId: string;
+  overallScore: number;
+  priorityCategory: LeadPriorityCategory;
+  breakdown: LeadScoreFactorBreakdown[];
+  weightsUsed: LeadScoringWeightsDTO;
+  rationale: string;
+  scoredAt: string;
+}
+
+export const USER_OFFERED_SERVICES = [
+  'Business website development',
+  'Website redesign',
+  'React and Next.js applications',
+  'Node.js backend development',
+  'REST API development',
+  'CRM and admin dashboards',
+  'E-commerce applications',
+  'Database-driven software',
+  'SaaS MVP development',
+] as const;
+
+export type ProjectComplexity = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export interface ClientRecommendationDTO {
+  id: string;
+  companyId: string;
+  leadId?: string | null;
+  whyPotentialClient: string;
+  potentialProblem: string;
+  recommendedService: string;
+  proposedTechnicalSolution: string;
+  estimatedComplexity: ProjectComplexity | string;
+  relevantSkills: string[];
+  supportingEvidence: string[];
+  evidenceUrls: string[];
+  suggestedFirstContactApproach: string;
+  modelUsed?: string | null;
+  generatedAt: string;
+}
+
+export interface LeadDetailDTO {
+  id: string;
+  status: string;
+  clientLabel: ClientLabel;
+  evidenceSummary?: string | null;
+  sourceType: string;
+  country: string;
+  city?: string | null;
+  industry: string;
+  notes?: string | null;
+  createdAt: string;
+  company: {
+    id: string;
+    name: string;
+    domain: string;
+    websiteUrl: string;
+    industry: string;
+    country: string;
+  };
+  contacts: Array<{
+    id: string;
+    displayName: string;
+    jobTitle?: string | null;
+    businessEmail?: string | null;
+    workPhone?: string | null;
+    verificationStatus: string;
+  }>;
+  leadScores: Array<{
+    id: string;
+    overallScore: number;
+    priorityCategory?: string;
+    rationale?: string | null;
+    scoredAt: string;
+  }>;
+  recommendations: ClientRecommendationDTO[];
+}
+
+export type AutomationWorkerType =
+  | 'BUSINESS_DISCOVERY'
+  | 'FREELANCE_DISCOVERY'
+  | 'COMPANY_ENRICHMENT'
+  | 'EMAIL_DISCOVERY'
+  | 'PHONE_DISCOVERY'
+  | 'CONTACT_VERIFICATION'
+  | 'WEBSITE_ANALYSIS'
+  | 'AI_RESEARCH'
+  | 'LEAD_SCORING'
+  | 'DAILY_REPORTS';
+
+export interface AutomationJobDTO {
+  id: string;
+  workerType: AutomationWorkerType | string;
+  status: string;
+  priority: number;
+  maxAttempts: number;
+  attemptsMade: number;
+  backoffDelayMs: number;
+  dedupeKey?: string | null;
+  queueJobId?: string | null;
+  payload?: Record<string, unknown> | null;
+  result?: Record<string, unknown> | null;
+  errorMessage?: string | null;
+  scheduledFor?: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  createdAt: string;
+}
+
+export interface AutomationRuleDTO {
+  id: string;
+  name: string;
+  workerType: AutomationWorkerType | string;
+  cronExpression: string;
+  enabled: boolean;
+  priority: number;
+  maxAttempts: number;
+  backoffDelayMs: number;
+  lastRunAt?: string | null;
+  nextRunAt?: string | null;
+}
+
+export interface AutomationDashboardStatsDTO {
+  activeJobs: number;
+  completedJobs: number;
+  failedJobs: number;
+  pendingJobs: number;
+  lastExecutionAt: string | null;
+  nextScheduledExecutionAt: string | null;
+  dlqCount: number;
+}
+
+export interface WorkerHealthDTO {
+  redisOk: boolean;
+  redisLatencyMs: number;
+  workerRunning: boolean;
+  registeredWorkers: AutomationWorkerType[];
+  checkedAt: string;
+}
+
+export interface SyncRunDTO {
+  id: string;
+  triggerType: string;
+  providerCode: string;
+  country: string;
+  industry: string;
+  keyword: string;
+  status: string;
+  fetchedCount: number;
+  newCompaniesCount: number;
+  existingCompaniesCount: number;
+  newLeadsCount: number;
+  qualifiedLeadsCount: number;
+  duplicatesSkipped: number;
+  failedCount: number;
+  stepHistory?: Array<{ step: number; name: string; status: string; detail?: string }> | null;
+  errorMessage?: string | null;
+  startedAt: string;
+  completedAt?: string | null;
+}
+
+export interface SyncFailedRecordDTO {
+  id: string;
+  syncRunId: string;
+  providerCode: string;
+  companyName: string;
+  domain?: string | null;
+  errorMessage: string;
+  attempts: number;
+  resolved: boolean;
+  createdAt: string;
+}
+
+export interface ProviderQuotaDTO {
+  providerCode: string;
+  dailyLimit: number;
+  usedToday: number;
+  remainingToday: number;
+  windowResetAt: string;
+}
+
+export interface SyncStatsDTO {
+  totalRuns: number;
+  totalNewLeads: number;
+  totalQualifiedLeads: number;
+  totalDuplicatesSkipped: number;
+  unresolvedFailures: number;
+  lastSyncAt: string | null;
 }
 
 export interface ContactListItem {

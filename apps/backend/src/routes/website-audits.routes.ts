@@ -18,9 +18,24 @@ websiteAuditsRouter.get(
   asyncHandler(aiAnalysisController.getAuditStats)
 );
 websiteAuditsRouter.get(
+  '/compare',
+  requireRole('USER', 'ADMIN', 'SUPER_ADMIN'),
+  asyncHandler(aiAnalysisController.compareAudits)
+);
+websiteAuditsRouter.get(
   '/:id',
   requireRole('USER', 'ADMIN', 'SUPER_ADMIN'),
   asyncHandler(aiAnalysisController.getAuditById)
+);
+websiteAuditsRouter.get(
+  '/:id/report',
+  requireRole('USER', 'ADMIN', 'SUPER_ADMIN'),
+  asyncHandler(aiAnalysisController.getStructuredReport)
+);
+websiteAuditsRouter.get(
+  '/:id/export/pdf',
+  requireRole('USER', 'ADMIN', 'SUPER_ADMIN'),
+  asyncHandler(aiAnalysisController.exportAuditPdf)
 );
 websiteAuditsRouter.post(
   '/',

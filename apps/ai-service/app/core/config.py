@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     cors_origin: str = "http://localhost:3000"
     version: str = "0.1.0"
     builtwith_api_key: str | None = None
+    pagespeed_api_key: str | None = None
+    openai_api_key: str | None = None
+    openai_model: str = "gpt-4o-mini"
+    openai_base_url: str = "https://api.openai.com/v1"
 
 
 settings = Settings()

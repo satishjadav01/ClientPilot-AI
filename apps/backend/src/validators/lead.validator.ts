@@ -7,6 +7,11 @@ export const listLeadsQuerySchema = listQuerySchema.extend({
   sourceType: z.nativeEnum(LeadSourceType).optional(),
   country: z.string().max(80).optional(),
   industry: z.string().max(80).optional(),
+  minScore: z.coerce.number().int().min(0).max(100).optional(),
+  maxScore: z.coerce.number().int().min(0).max(100).optional(),
+  priorityCategory: z
+    .enum(['HIGH_PRIORITY', 'MEDIUM_PRIORITY', 'LOW_PRIORITY', 'RESEARCH_REQUIRED'])
+    .optional(),
 });
 
 export const createLeadSchema = z.object({

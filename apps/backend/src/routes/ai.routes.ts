@@ -16,3 +16,4 @@ aiRouter.post(
   validateBody(triggerScoreSchema),
   asyncHandler(aiAnalysisController.scoreLead)
 );
+aiRouter.get('/requirements', asyncHandler(aiAnalysisController.listRequirements));

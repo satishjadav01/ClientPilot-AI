@@ -8,4 +8,7 @@ export const SERVICE_PORTS = {
 
 export const QUEUE_NAMES = {
   LEAD_DISCOVERY: 'lead-discovery',
+  AGENT_ORCHESTRATION: 'agent-orchestration',
+  AUTOMATION: 'automation-engine',
+  AUTOMATION_DLQ: 'automation-dlq',
 } as const;

@@ -48,6 +48,9 @@ const DEDICATED_SLUGS = new Set([
   'companies',
   'contacts',
   'website-analysis',
+  'ai-agents',
+  'lead-scoring',
+  'automation',
 ]);
 
 export function generateStaticParams() {
