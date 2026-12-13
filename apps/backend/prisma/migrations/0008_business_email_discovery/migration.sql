@@ -1,0 +1,14 @@
+-- CreateEnum
+CREATE TYPE "EmailType" AS ENUM (
+  'GENERAL',
+  'SALES',
+  'SUPPORT',
+  'BUSINESS',
+  'PROFESSIONAL'
+);
+
+-- AlterTable Contact
+ALTER TABLE "Contact" ADD COLUMN "emailType" "EmailType" NOT NULL DEFAULT 'GENERAL';
+ALTER TABLE "Contact" ADD COLUMN "sourceUrl" TEXT;
+ALTER TABLE "Contact" ADD COLUMN "providerCode" TEXT;
+ALTER TABLE "Contact" ADD COLUMN "discoveredAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;

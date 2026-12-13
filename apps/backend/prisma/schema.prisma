@@ -1,0 +1,833 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// Enums
+// ============================================================================
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  USER
+}
+
+enum LeadStatus {
+  NEW
+  ENRICHING
+  QUALIFIED
+  CONTACTED
+  RESPONDED
+  DISQUALIFIED
+  ARCHIVED
+}
+
+enum LeadSourceType {
+  WEB_SEARCH
+  DIRECTORY
+  MAPS
+  SOCIAL
+  MANUAL_IMPORT
+  AI_AGENT
+}
+
+enum VerificationStatus {
+  PENDING
+  UNVERIFIED
+  PROVIDER_SUPPLIED
+  VERIFIED
+  RISKY
+  INVALID
+  UNKNOWN
+  UNREACHABLE
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum AgentStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum OutreachChannel {
+  EMAIL
+  LINKEDIN
+  PHONE
+}
+
+enum OutreachStatus {
+  DRAFT
+  QUEUED
+  SENT
+  DELIVERED
+  OPENED
+  REPLIED
+  BOUNCED
+  FAILED
+}
+
+enum FollowUpStatus {
+  PENDING
+  COMPLETED
+  SKIPPED
+  CANCELLED
+}
+
+enum IntegrationProvider {
+  SMTP
+  GMAIL
+  HUBSPOT
+  SALESFORCE
+  SLACK
+  WEBHOOK
+}
+
+enum IntegrationStatus {
+  CONNECTED
+  DISCONNECTED
+  ERROR
+}
+
+enum NotificationType {
+  JOB_COMPLETED
+  JOB_FAILED
+  LEAD_QUALIFIED
+  FOLLOW_UP_DUE
+  SYSTEM_ALERT
+}
+
+enum SearchCategory {
+  NO_WEBSITE
+  OUTDATED_WEBSITE
+  STARTUP_HIRING_DEVS
+  HIRING_REACT
+  HIRING_NEXTJS
+  HIRING_NODEJS
+  WEBSITE_REDESIGN
+  CRM_ERP_SOFTWARE
+  OUTSOURCING_DEV
+  FREELANCE_WEB_DEV
+}
+
+enum BusinessCategory {
+  SMALL_BUSINESS
+  MEDIUM_BUSINESS
+  STARTUP
+  DIGITAL_AGENCY
+  ECOMMERCE
+  HEALTHCARE
+  EDUCATION
+  REAL_ESTATE
+  RESTAURANT_HOSPITALITY
+  TECHNOLOGY
+}
+
+enum ClientLabel {
+  POTENTIAL_CLIENT
+  CONFIRMED_NEED
+}
+
+enum FreelanceCategory {
+  REACT_JS
+  NEXT_JS
+  NODE_JS
+  MERN_STACK
+  FULL_STACK
+  WEBSITE_DEV
+  WEBSITE_REDESIGN
+  DATABASE_DEV
+  ADMIN_DASHBOARD
+  SAAS_APP
+}
+
+enum EmailType {
+  GENERAL
+  SALES
+  SUPPORT
+  BUSINESS
+  PROFESSIONAL
+}
+
+// ============================================================================
+// System Metadata
+// ============================================================================
+
+model SystemMetadata {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ============================================================================
+// 1. User (minimal workspace identity; no unnecessary personal data)
+// ============================================================================
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  displayName  String
+  passwordHash String
+  role         UserRole  @default(USER)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
+  clientLeads         ClientLead[]
+  clientRequirements  ClientRequirement[]
+  discoveryJobs       DiscoveryJob[]
+  searchQueries       SearchQuery[]
+  outreachHistories   OutreachHistory[]
+  followUps           FollowUp[]
+  integrations        Integration[]
+  notifications       Notification[]
+  activityLogs        ActivityLog[]
+  searchKeywords      SearchKeyword[]
+  freelanceProfile    FreelanceProfile?
+  freelanceOpps       FreelanceOpportunity[]
+
+  @@index([createdAt, id])
+  @@index([deletedAt])
+}
+
+model Session {
+  id                  String    @id @default(cuid())
+  userId              String
+  tokenHash           String    @unique
+  userAgent           String?
+  ipAddress           String?
+  expiresAt           DateTime
+  revokedAt           DateTime?
+  replacedBySessionId String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+// ============================================================================
+// 2. Company
+// ============================================================================
+
+model Company {
+  id               String           @id @default(cuid())
+  name             String
+  domain           String           @unique
+  websiteUrl       String           @unique
+  industry         String
+  subIndustry      String?
+  businessCategory BusinessCategory @default(SMALL_BUSINESS)
+  country          String
+  countryCode      String?
+  state            String?
+  city             String?
+  employeeRange            String?
+  description              String?
+  publicEmail              String?
+  publicPhone              String?
+  linkedinUrl              String?
+  socialLinks              Json?
+  developmentOpportunities String[]
+  sourceUrl                String?
+  providerCode             String?
+  externalPlaceId  String?
+  discoveredAt     DateTime         @default(now())
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  deletedAt        DateTime?
+
+  leads         ClientLead[]
+  contacts      Contact[]
+  websiteAudits WebsiteAudit[]
+  leadScores    LeadScore[]
+
+  @@index([country, state, city, industry])
+  @@index([businessCategory])
+  @@index([providerCode])
+  @@index([industry])
+  @@index([createdAt, id])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// 3. ClientLead
+// ============================================================================
+
+model ClientLead {
+  id             String         @id @default(cuid())
+  companyId      String
+  sourceId       String
+  discoveryJobId String?
+  ownerId        String?
+  status          LeadStatus     @default(NEW)
+  clientLabel     ClientLabel    @default(POTENTIAL_CLIENT)
+  evidenceSummary String?
+  sourceType      LeadSourceType
+  country         String
+  countryCode     String?
+  state           String?
+  city            String?
+  industry        String
+  dedupeKey      String         @unique
+  notes          String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  deletedAt      DateTime?
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  source       LeadSource    @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  discoveryJob DiscoveryJob? @relation(fields: [discoveryJobId], references: [id], onDelete: SetNull)
+  owner        User?         @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+
+  contacts          Contact[]
+  leadScores        LeadScore[]
+  outreachHistories OutreachHistory[]
+  followUps         FollowUp[]
+
+  @@unique([companyId, sourceId])
+  @@index([status, createdAt, id])
+  @@index([country, city, industry])
+  @@index([ownerId, status])
+  @@index([createdAt, id])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// 4. Contact (business contact fields only)
+// ============================================================================
+
+model Contact {
+  id                 String             @id @default(cuid())
+  companyId          String
+  leadId             String?
+  displayName        String
+  jobTitle           String?
+  department         String?
+  businessEmail      String?
+  workPhone          String?
+  phoneCountryCode   String?
+  phoneFormatted     String?
+  linkedinUrl        String?
+  emailType          EmailType          @default(GENERAL)
+  sourceUrl          String?
+  providerCode       String?
+  verificationStatus VerificationStatus @default(UNVERIFIED)
+  verificationSource String?
+  verifiedAt         DateTime?
+  isPrimary          Boolean            @default(false)
+  discoveredAt       DateTime           @default(now())
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  deletedAt          DateTime?
+
+  company Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lead    ClientLead? @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  verifications     ContactVerification[]
+  outreachHistories OutreachHistory[]
+  followUps         FollowUp[]
+
+  @@unique([companyId, businessEmail])
+  @@index([companyId, verificationStatus])
+  @@index([leadId])
+  @@index([createdAt, id])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// 5. ContactVerification
+// ============================================================================
+
+model ContactVerification {
+  id                String             @id @default(cuid())
+  contactId         String
+  targetType        String             @default("EMAIL")
+  targetValue       String?
+  status            VerificationStatus
+  method            String
+  source            String             @default("local")
+  syntaxValid       Boolean            @default(false)
+  domainValid       Boolean            @default(false)
+  mxValid           Boolean            @default(false)
+  smtpValid         Boolean            @default(false)
+  disposable        Boolean            @default(false)
+  roleBased         Boolean            @default(false)
+  phoneFormatValid  Boolean            @default(false)
+  phoneCountryValid Boolean            @default(false)
+  phoneCountryCode  String?
+  providerVerified  Boolean            @default(false)
+  attempts          Int                @default(1)
+  reason            String?
+  metadata          Json?
+  checkedAt         DateTime           @default(now())
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  contact Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([contactId, checkedAt])
+  @@index([status])
+  @@index([targetType, status])
+}
+
+// ============================================================================
+// 6. LeadSource
+// ============================================================================
+
+model LeadSource {
+  id         String         @id @default(cuid())
+  name       String         @unique
+  code       String         @unique
+  sourceType LeadSourceType
+  baseUrl    String?
+  isActive   Boolean        @default(true)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  leads         ClientLead[]
+  discoveryJobs DiscoveryJob[]
+
+  @@index([sourceType, isActive])
+}
+
+// ============================================================================
+// 7. WebsiteAudit
+// ============================================================================
+
+model WebsiteAudit {
+  id             String   @id @default(cuid())
+  companyId      String
+  discoveryJobId String?
+  url            String
+  httpStatus     Int?
+  sslValid       Boolean  @default(false)
+  mobileFriendly Boolean  @default(false)
+  loadTimeMs     Int?
+  techStack      Json?
+  seoScore       Int?
+  findings       Json?
+  auditedAt      DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  discoveryJob DiscoveryJob? @relation(fields: [discoveryJobId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, auditedAt])
+  @@index([createdAt, id])
+}
+
+// ============================================================================
+// 8. ClientRequirement
+// ============================================================================
+
+model ClientRequirement {
+  id               String    @id @default(cuid())
+  userId           String
+  title            String
+  targetCountries  String[]
+  targetCities     String[]
+  targetIndustries String[]
+  minEmployees     Int?
+  maxEmployees     Int?
+  keywords         String[]
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  discoveryJobs DiscoveryJob[]
+  searchQueries SearchQuery[]
+  leadScores    LeadScore[]
+
+  @@index([userId, isActive])
+  @@index([createdAt, id])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// 9. LeadScore
+// ============================================================================
+
+model LeadScore {
+  id                  String   @id @default(cuid())
+  leadId              String
+  companyId           String
+  requirementId       String?
+  overallScore        Int
+  icpFitScore         Int
+  intentScore         Int
+  contactabilityScore Int
+  rationale           String?
+  scoredByModel       String?
+  scoredAt            DateTime @default(now())
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  lead        ClientLead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  company     Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  requirement ClientRequirement? @relation(fields: [requirementId], references: [id], onDelete: SetNull)
+
+  @@unique([leadId, requirementId])
+  @@index([overallScore, createdAt])
+  @@index([companyId])
+  @@index([leadId])
+}
+
+// ============================================================================
+// 10. DiscoveryJob
+// ============================================================================
+
+model DiscoveryJob {
+  id               String            @id @default(cuid())
+  userId           String
+  requirementId    String?
+  sourceId         String?
+  status           JobStatus         @default(QUEUED)
+  queueJobId       String?           @unique
+  providerCode     String?
+  country          String?
+  state            String?
+  city             String?
+  businessCategory BusinessCategory?
+  totalFound       Int               @default(0)
+  totalCreated     Int               @default(0)
+  totalDuplicates  Int               @default(0)
+  errorMessage     String?
+  startedAt        DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requirement ClientRequirement? @relation(fields: [requirementId], references: [id], onDelete: SetNull)
+  source      LeadSource?        @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+
+  leads           ClientLead[]
+  searchQueries   SearchQuery[]
+  websiteAudits   WebsiteAudit[]
+  agentExecutions AgentExecution[]
+
+  @@index([status, createdAt, id])
+  @@index([userId, createdAt])
+}
+
+// ============================================================================
+// 11. SearchQuery
+// ============================================================================
+
+model SearchQuery {
+  id             String          @id @default(cuid())
+  userId         String
+  requirementId  String?
+  discoveryJobId String?
+  queryText      String
+  category       SearchCategory?
+  providerCode   String?
+  country        String?
+  city           String?
+  industry       String?
+  filters        Json?
+  resultCount    Int             @default(0)
+  executedAt     DateTime        @default(now())
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requirement  ClientRequirement? @relation(fields: [requirementId], references: [id], onDelete: SetNull)
+  discoveryJob DiscoveryJob?      @relation(fields: [discoveryJobId], references: [id], onDelete: SetNull)
+  results      SearchResult[]
+
+  @@index([userId, createdAt])
+  @@index([country, city, industry])
+  @@index([discoveryJobId])
+}
+
+model SearchResult {
+  id            String         @id @default(cuid())
+  searchQueryId String
+  providerCode  String
+  category      SearchCategory
+  title         String
+  snippet       String?
+  sourceUrl     String
+  domain        String?
+  country       String?
+  city          String?
+  dedupeKey     String         @unique
+  rawMetadata   Json?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  searchQuery SearchQuery @relation(fields: [searchQueryId], references: [id], onDelete: Cascade)
+
+  @@index([searchQueryId])
+  @@index([category, createdAt])
+  @@index([createdAt, id])
+}
+
+// ============================================================================
+// 12. AgentExecution
+// ============================================================================
+
+model AgentExecution {
+  id             String      @id @default(cuid())
+  discoveryJobId String?
+  agentName      String
+  taskType       String
+  status         AgentStatus @default(PENDING)
+  inputSummary   Json?
+  outputSummary  Json?
+  durationMs     Int?
+  errorMessage   String?
+  startedAt      DateTime    @default(now())
+  completedAt    DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  discoveryJob DiscoveryJob? @relation(fields: [discoveryJobId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([agentName, createdAt])
+  @@index([discoveryJobId])
+}
+
+// ============================================================================
+// 13. OutreachHistory
+// ============================================================================
+
+model OutreachHistory {
+  id                String          @id @default(cuid())
+  userId            String
+  leadId            String
+  contactId         String?
+  channel           OutreachChannel
+  status            OutreachStatus  @default(DRAFT)
+  subject           String?
+  messagePreview    String?
+  externalMessageId String?
+  sentAt            DateTime?
+  repliedAt         DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  deletedAt         DateTime?
+
+  user    User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lead    ClientLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  contact Contact?   @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  followUps FollowUp[]
+
+  @@index([leadId, createdAt])
+  @@index([userId, status, createdAt])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// 14. FollowUp
+// ============================================================================
+
+model FollowUp {
+  id          String         @id @default(cuid())
+  userId      String
+  leadId      String
+  contactId   String?
+  outreachId  String?
+  status      FollowUpStatus @default(PENDING)
+  dueAt       DateTime
+  completedAt DateTime?
+  note        String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  deletedAt   DateTime?
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lead     ClientLead       @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  contact  Contact?         @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  outreach OutreachHistory? @relation(fields: [outreachId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status, dueAt])
+  @@index([leadId, dueAt])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// 15. DailyReport
+// ============================================================================
+
+model DailyReport {
+  id                  String   @id @default(cuid())
+  reportDate          DateTime @unique @db.Date
+  totalLeads          Int      @default(0)
+  newLeads            Int      @default(0)
+  qualifiedLeads      Int      @default(0)
+  verifiedEmails      Int      @default(0)
+  companiesAnalyzed   Int      @default(0)
+  outreachSent        Int      @default(0)
+  breakdownByCountry  Json?
+  breakdownByIndustry Json?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([reportDate])
+}
+
+// ============================================================================
+// 16. Integration
+// ============================================================================
+
+model Integration {
+  id           String              @id @default(cuid())
+  userId       String
+  provider     IntegrationProvider
+  status       IntegrationStatus   @default(DISCONNECTED)
+  displayName  String
+  config       Json?
+  lastSyncedAt DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  deletedAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// 17. Notification
+// ============================================================================
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  isRead    Boolean          @default(false)
+  readAt    DateTime?
+  metadata  Json?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
+
+// ============================================================================
+// 18. ActivityLog
+// ============================================================================
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  entityType String
+  entityId   String
+  action     String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([userId, createdAt])
+  @@index([createdAt, id])
+}
+
+model SearchKeyword {
+  id               String            @id @default(cuid())
+  userId           String
+  keyword          String
+  businessCategory BusinessCategory?
+  country          String?
+  state            String?
+  city             String?
+  industry         String?
+  isActive         Boolean           @default(true)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  deletedAt        DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@index([deletedAt])
+}
+
+model FreelanceProfile {
+  id                  String              @id @default(cuid())
+  userId              String              @unique
+  skills              String[]
+  preferredCategories FreelanceCategory[]
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model FreelanceOpportunity {
+  id             String            @id @default(cuid())
+  userId         String?
+  category       FreelanceCategory
+  title          String
+  description    String
+  clientName     String?
+  projectUrl     String
+  requiredSkills String[]
+  matchedSkills  String[]
+  matchScore     Int               @default(0)
+  budget         String?
+  location       String?
+  publishedAt    DateTime?
+  deadlineAt     DateTime?
+  sourcePlatform String
+  dedupeKey      String            @unique
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([category, matchScore])
+  @@index([sourcePlatform, createdAt])
+  @@index([createdAt, id])
+}

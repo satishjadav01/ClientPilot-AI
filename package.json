@@ -1,0 +1,29 @@
+{
+  "name": "clientpilot-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ClientPilot AI - Worldwide AI-powered client discovery and lead generation platform",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter ./apps/frontend --filter ./apps/backend dev",
+    "dev:all": "concurrently -n frontend,backend,ai -c cyan,green,magenta \"pnpm --filter @clientpilot/frontend dev\" \"pnpm --filter @clientpilot/backend dev\" \"pnpm dev:ai\"",
+    "dev:frontend": "pnpm --filter @clientpilot/frontend dev",
+    "dev:backend": "pnpm --filter @clientpilot/backend dev",
+    "dev:ai": "cd apps/ai-service && .venv/Scripts/python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000",
+    "build": "pnpm --filter @clientpilot/shared build && pnpm --filter @clientpilot/backend build && pnpm --filter @clientpilot/frontend build",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "db:generate": "pnpm --filter @clientpilot/backend db:generate",
+    "db:push": "pnpm --filter @clientpilot/backend db:push",
+    "db:migrate": "pnpm --filter @clientpilot/backend db:migrate",
+    "db:seed": "pnpm --filter @clientpilot/backend db:seed",
+    "db:studio": "pnpm --filter @clientpilot/backend db:studio"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
