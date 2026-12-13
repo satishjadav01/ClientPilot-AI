@@ -22,6 +22,15 @@ export const websiteAuditRepository = {
     return { total, items };
   },
 
+  findById(id: string) {
+    return prisma.websiteAudit.findUnique({
+      where: { id },
+      include: {
+        company: { select: { id: true, name: true, domain: true } },
+      },
+    });
+  },
+
   create(data: Prisma.WebsiteAuditCreateInput) {
     return prisma.websiteAudit.create({ data });
   },

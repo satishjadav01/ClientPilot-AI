@@ -75,7 +75,7 @@ export function ContactDetailDrawer({
               Verification history, company relationship, and source metadata
             </p>
           </div>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close drawer">
+          <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close drawer">
             <X className="h-4 w-4" />
           </Button>
         </div>
@@ -249,7 +249,8 @@ export function ContactDetailDrawer({
             <span className="text-xs text-muted-foreground">Admin action</span>
             <Button
               size="sm"
-              variant="destructive"
+              variant="outline"
+              className="border-destructive/40 text-destructive hover:bg-destructive/10"
               onClick={() => onDelete(contact.id)}
             >
               <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Delete Contact

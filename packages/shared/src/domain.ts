@@ -265,6 +265,56 @@ export interface ContactDetailDTO extends ContactListItem {
   verifications: ContactVerificationDTO[];
 }
 
+export type WebsiteAuditStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'BLOCKED';
+
+export interface WebsiteAuditIssue {
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  category: string;
+  title: string;
+  description: string;
+}
+
+export interface WebsiteAuditOpportunity {
+  category: string;
+  title: string;
+  impact: 'HIGH' | 'MEDIUM' | 'LOW';
+  recommendation: string;
+}
+
+export interface WebsiteAuditItemDTO {
+  id: string;
+  companyId: string;
+  url: string;
+  status: WebsiteAuditStatus;
+  httpStatus?: number | null;
+  sslValid: boolean;
+  mobileFriendly: boolean;
+  loadTimeMs?: number | null;
+  techStack?: string[] | null;
+  seoScore?: number | null;
+  findings?: Record<string, unknown> | null;
+  issues?: WebsiteAuditIssue[] | null;
+  opportunities?: WebsiteAuditOpportunity[] | null;
+  screenshotBase64?: string | null;
+  errorMessage?: string | null;
+  auditedAt: string;
+  company?: {
+    id: string;
+    name: string;
+    domain: string;
+  };
+}
+
+export interface WebsiteAnalysisStatsDTO {
+  totalAudits: number;
+  completedAudits: number;
+  failedAudits: number;
+  blockedAudits: number;
+  averageSeoScore: number;
+  mobileFriendlyCount: number;
+  sslValidCount: number;
+}
+
 export interface ContactListItem {
   id: string;
   displayName: string;

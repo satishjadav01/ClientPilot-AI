@@ -1,15 +1,27 @@
 import type { Request, Response } from 'express';
 import { aiAnalysisService } from '../services/ai-analysis.service.js';
 import { sendSuccess } from '../utils/api-response.js';
+import { AppError } from '../utils/app-error.js';
+import { listAuditsQuerySchema } from '../validators/ai.validator.js';
 
 export const aiAnalysisController = {
   async listAudits(req: Request, res: Response) {
-    const result = await aiAnalysisService.listAudits({
-      page: req.query.page ? Number(req.query.page) : undefined,
-      limit: req.query.limit ? Number(req.query.limit) : undefined,
-      companyId: typeof req.query.companyId === 'string' ? req.query.companyId : undefined,
-    });
+    const parsed = listAuditsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      throw AppError.badRequest('Invalid query parameters', parsed.error.flatten().fieldErrors);
+    }
+    const result = await aiAnalysisService.listAudits(parsed.data);
     sendSuccess(res, { items: result.items, ...result.meta }, 200, result.meta);
+  },
+
+  async getAuditById(req: Request, res: Response) {
+    const audit = await aiAnalysisService.getAuditById(String(req.params.id));
+    sendSuccess(res, audit);
+  },
+
+  async getAuditStats(_req: Request, res: Response) {
+    const stats = await aiAnalysisService.getAuditStats();
+    sendSuccess(res, stats);
   },
 
   async runWebsiteAudit(req: Request, res: Response) {

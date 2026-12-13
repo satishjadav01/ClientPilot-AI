@@ -1,27 +1,27 @@
-import re
-import time
 from typing import Any
 
-import httpx
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
+
+from app.services.safe_browsing import UnsafeUrlError, validate_public_url
+from app.services.website_analyzer import (
+    WebsiteAnalysisResult,
+    analyze_website_with_playwright,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["ai-intelligence"])
 
 
 class WebsiteAuditRequest(BaseModel):
     url: str = Field(..., min_length=4, description="Target company website URL")
+    capture_screenshot: bool = Field(
+        default=True,
+        description="Capture viewport screenshot when permitted and reachable",
+    )
 
 
-class WebsiteAuditResponse(BaseModel):
-    url: str
-    http_status: int | None
-    ssl_valid: bool
-    mobile_friendly: bool
-    load_time_ms: int
-    tech_stack: list[str]
-    seo_score: int
-    findings: dict[str, Any]
+class ValidateUrlRequest(BaseModel):
+    url: str = Field(..., min_length=1)
 
 
 class LeadScoringRequest(BaseModel):
@@ -45,88 +45,30 @@ class LeadScoringResponse(BaseModel):
     scored_by_model: str
 
 
-def _detect_tech_stack(html: str, headers: httpx.Headers) -> list[str]:
-    stack: list[str] = []
-    lower = html.lower()
-    if "_next/static" in lower or "__next_data__" in lower:
-        stack.append("Next.js")
-    if "wp-content" in lower or "wp-includes" in lower:
-        stack.append("WordPress")
-    if "cdn.shopify.com" in lower:
-        stack.append("Shopify")
-    if "googletagmanager.com" in lower or "gtag(" in lower:
-        stack.append("Google Analytics")
-    if "js.hs-scripts.com" in lower or "hubspot" in lower:
-        stack.append("HubSpot")
-    server = headers.get("server", "").lower()
-    if "cloudflare" in server:
-        stack.append("Cloudflare")
-    elif "nginx" in server:
-        stack.append("Nginx")
-    return stack
-
-
-@router.post("/website/audit", response_model=WebsiteAuditResponse)
-async def audit_website(payload: WebsiteAuditRequest) -> WebsiteAuditResponse:
-    target_url = payload.url.strip()
-    if not target_url.startswith(("http://", "https://")):
-        target_url = f"https://{target_url}"
-
-    ssl_valid = target_url.startswith("https://")
-    start = time.monotonic()
-
+@router.post("/website/validate-url")
+async def validate_website_url(payload: ValidateUrlRequest) -> dict[str, Any]:
     try:
-        async with httpx.AsyncClient(follow_redirects=True, timeout=8.0) as client:
-            resp = await client.get(
-                target_url,
-                headers={"User-Agent": "ClientPilotAI-Auditor/0.1"},
-            )
-        load_time_ms = round((time.monotonic() - start) * 1000)
-        html = resp.text[:150_000]
-        lower_html = html.lower()
+        validated = validate_public_url(payload.url)
+        return {
+            "allowed": True,
+            "url": validated.url,
+            "hostname": validated.hostname,
+            "scheme": validated.scheme,
+        }
+    except UnsafeUrlError as exc:
+        return {
+            "allowed": False,
+            "url": payload.url,
+            "reason": str(exc),
+        }
 
-        title_match = re.search(r"<title[^>]*>(.*?)</title>", html, re.IGNORECASE | re.DOTALL)
-        title = title_match.group(1).strip() if title_match else None
-        has_meta_desc = 'name="description"' in lower_html or "name='description'" in lower_html
-        mobile_friendly = 'name="viewport"' in lower_html or "name='viewport'" in lower_html
-        tech_stack = _detect_tech_stack(html, resp.headers)
 
-        seo_score = 40
-        if resp.status_code == 200:
-            seo_score += 20
-        if title:
-            seo_score += 15
-        if has_meta_desc:
-            seo_score += 15
-        if mobile_friendly:
-            seo_score += 10
-
-        return WebsiteAuditResponse(
-            url=str(resp.url),
-            http_status=resp.status_code,
-            ssl_valid=str(resp.url).startswith("https://"),
-            mobile_friendly=mobile_friendly,
-            load_time_ms=load_time_ms,
-            tech_stack=tech_stack,
-            seo_score=min(seo_score, 100),
-            findings={
-                "title": title,
-                "hasMetaDescription": has_meta_desc,
-                "reachable": resp.status_code < 400,
-            },
-        )
-    except Exception as exc:
-        load_time_ms = round((time.monotonic() - start) * 1000)
-        return WebsiteAuditResponse(
-            url=target_url,
-            http_status=None,
-            ssl_valid=ssl_valid,
-            mobile_friendly=False,
-            load_time_ms=load_time_ms,
-            tech_stack=[],
-            seo_score=0,
-            findings={"reachable": False, "error": str(exc)},
-        )
+@router.post("/website/audit", response_model=WebsiteAnalysisResult)
+async def audit_website(payload: WebsiteAuditRequest) -> WebsiteAnalysisResult:
+    return await analyze_website_with_playwright(
+        payload.url,
+        capture_screenshot=payload.capture_screenshot,
+    )
 
 
 @router.post("/leads/score", response_model=LeadScoringResponse)

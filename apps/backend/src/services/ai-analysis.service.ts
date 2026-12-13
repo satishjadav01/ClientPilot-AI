@@ -1,4 +1,5 @@
-import { AgentStatus, Prisma } from '@prisma/client';
+import { AgentStatus, AuditStatus, Prisma } from '@prisma/client';
+import type { WebsiteAnalysisStatsDTO } from '@clientpilot/shared';
 import { env } from '../config/env.js';
 import { prisma } from '../lib/prisma.js';
 import { activityRepository } from '../repositories/activity.repository.js';
@@ -8,6 +9,7 @@ import { buildPaginationMeta, normalizePagination } from '../utils/pagination.js
 
 interface FastApiAuditResponse {
   url: string;
+  status?: 'COMPLETED' | 'FAILED' | 'BLOCKED';
   http_status: number | null;
   ssl_valid: boolean;
   mobile_friendly: boolean;
@@ -15,6 +17,10 @@ interface FastApiAuditResponse {
   tech_stack: string[];
   seo_score: number;
   findings: Record<string, unknown>;
+  issues?: Array<Record<string, unknown>>;
+  opportunities?: Array<Record<string, unknown>>;
+  screenshot_base64?: string | null;
+  error_message?: string | null;
 }
 
 interface FastApiScoreResponse {
@@ -27,17 +33,77 @@ interface FastApiScoreResponse {
 }
 
 export const aiAnalysisService = {
-  async listAudits(query: { page?: number; limit?: number; companyId?: string }) {
-    const { page, limit, skip } = normalizePagination(query, ['auditedAt']);
+  async listAudits(query: {
+    page?: number;
+    limit?: number;
+    companyId?: string;
+    status?: AuditStatus;
+    search?: string;
+  }) {
+    const { page, limit, skip, search } = normalizePagination(query, ['auditedAt']);
     const where: Prisma.WebsiteAuditWhereInput = {
       ...(query.companyId ? { companyId: query.companyId } : {}),
+      ...(query.status ? { status: query.status } : {}),
+      ...(search
+        ? {
+            OR: [
+              { url: { contains: search, mode: 'insensitive' } },
+              { company: { name: { contains: search, mode: 'insensitive' } } },
+              { company: { domain: { contains: search, mode: 'insensitive' } } },
+            ],
+          }
+        : {}),
     };
     const { total, items } = await websiteAuditRepository.findMany({ where, skip, take: limit });
     return { items, meta: buildPaginationMeta(total, page, limit) };
   },
 
+  async getAuditById(id: string) {
+    const audit = await websiteAuditRepository.findById(id);
+    if (!audit) throw AppError.notFound('Website audit not found.');
+    return audit;
+  },
+
+  async getAuditStats(): Promise<WebsiteAnalysisStatsDTO> {
+    const [
+      totalAudits,
+      completedAudits,
+      failedAudits,
+      blockedAudits,
+      mobileFriendlyCount,
+      sslValidCount,
+      seoAgg,
+    ] = await Promise.all([
+      prisma.websiteAudit.count(),
+      prisma.websiteAudit.count({ where: { status: AuditStatus.COMPLETED } }),
+      prisma.websiteAudit.count({ where: { status: AuditStatus.FAILED } }),
+      prisma.websiteAudit.count({ where: { status: AuditStatus.BLOCKED } }),
+      prisma.websiteAudit.count({ where: { mobileFriendly: true } }),
+      prisma.websiteAudit.count({ where: { sslValid: true } }),
+      prisma.websiteAudit.aggregate({
+        _avg: { seoScore: true },
+        where: { status: AuditStatus.COMPLETED, seoScore: { not: null } },
+      }),
+    ]);
+
+    return {
+      totalAudits,
+      completedAudits,
+      failedAudits,
+      blockedAudits,
+      averageSeoScore: Math.round(seoAgg._avg.seoScore ?? 0),
+      mobileFriendlyCount,
+      sslValidCount,
+    };
+  },
+
   async runWebsiteAudit(
-    params: { companyId: string; url?: string; discoveryJobId?: string },
+    params: {
+      companyId: string;
+      url?: string;
+      discoveryJobId?: string;
+      captureScreenshot?: boolean;
+    },
     userId?: string
   ) {
     const company = await prisma.company.findFirst({
@@ -51,7 +117,10 @@ export const aiAnalysisService = {
     const aiRes = await fetch(`${env.AI_SERVICE_URL}/api/v1/website/audit`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: targetUrl }),
+      body: JSON.stringify({
+        url: targetUrl,
+        capture_screenshot: params.captureScreenshot ?? true,
+      }),
     });
 
     if (!aiRes.ok) {
@@ -59,11 +128,13 @@ export const aiAnalysisService = {
     }
 
     const auditData = (await aiRes.json()) as FastApiAuditResponse;
+    const auditStatus = (auditData.status ?? 'COMPLETED') as AuditStatus;
 
     const savedAudit = await websiteAuditRepository.create({
       company: { connect: { id: company.id } },
       ...(params.discoveryJobId ? { discoveryJob: { connect: { id: params.discoveryJobId } } } : {}),
       url: auditData.url,
+      status: auditStatus,
       httpStatus: auditData.http_status,
       sslValid: auditData.ssl_valid,
       mobileFriendly: auditData.mobile_friendly,
@@ -71,6 +142,10 @@ export const aiAnalysisService = {
       techStack: auditData.tech_stack as Prisma.InputJsonValue,
       seoScore: auditData.seo_score,
       findings: auditData.findings as Prisma.InputJsonValue,
+      issues: (auditData.issues ?? []) as Prisma.InputJsonValue,
+      opportunities: (auditData.opportunities ?? []) as Prisma.InputJsonValue,
+      screenshotBase64: auditData.screenshot_base64 ?? null,
+      errorMessage: auditData.error_message ?? null,
     });
 
     await prisma.agentExecution.create({
@@ -78,10 +153,11 @@ export const aiAnalysisService = {
         discoveryJobId: params.discoveryJobId,
         agentName: 'website-auditor',
         taskType: 'WEBSITE_AUDIT',
-        status: AgentStatus.SUCCEEDED,
+        status: auditStatus === AuditStatus.COMPLETED ? AgentStatus.SUCCEEDED : AgentStatus.FAILED,
         durationMs: Date.now() - start,
         completedAt: new Date(),
-        outputSummary: { auditId: savedAudit.id, seoScore: savedAudit.seoScore },
+        errorMessage: auditData.error_message ?? null,
+        outputSummary: { auditId: savedAudit.id, seoScore: savedAudit.seoScore, status: auditStatus },
       },
     });
 

@@ -62,6 +62,14 @@ enum AgentStatus {
   FAILED
 }
 
+enum AuditStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  BLOCKED
+}
+
 enum OutreachChannel {
   EMAIL
   LINKEDIN
@@ -430,25 +438,31 @@ model LeadSource {
 // ============================================================================
 
 model WebsiteAudit {
-  id             String   @id @default(cuid())
-  companyId      String
-  discoveryJobId String?
-  url            String
-  httpStatus     Int?
-  sslValid       Boolean  @default(false)
-  mobileFriendly Boolean  @default(false)
-  loadTimeMs     Int?
-  techStack      Json?
-  seoScore       Int?
-  findings       Json?
-  auditedAt      DateTime @default(now())
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id               String      @id @default(cuid())
+  companyId        String
+  discoveryJobId   String?
+  url              String
+  status           AuditStatus @default(COMPLETED)
+  httpStatus       Int?
+  sslValid         Boolean     @default(false)
+  mobileFriendly   Boolean     @default(false)
+  loadTimeMs       Int?
+  techStack        Json?
+  seoScore         Int?
+  findings         Json?
+  issues           Json?
+  opportunities    Json?
+  screenshotBase64 String?
+  errorMessage     String?
+  auditedAt        DateTime    @default(now())
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
 
   company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   discoveryJob DiscoveryJob? @relation(fields: [discoveryJobId], references: [id], onDelete: SetNull)
 
   @@index([companyId, auditedAt])
+  @@index([status, auditedAt])
   @@index([createdAt, id])
 }
 
