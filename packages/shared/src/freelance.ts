@@ -12,7 +12,7 @@ export type FreelanceCategory =
 
 export const FREELANCE_CATEGORIES: Array<{
   id: FreelanceCategory;
-  label: string;
+  label: string;  
   keywords: string[];
 }> = [
   { id: 'REACT_JS', label: 'React.js development projects', keywords: ['react', 'reactjs', 'react.js'] },
